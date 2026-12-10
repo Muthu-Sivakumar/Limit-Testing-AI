@@ -47,6 +47,10 @@ export interface Mob extends Body {
   plan: Step[];
   planT: number;
   planReached: boolean;
+  /** Start/goal surface ids of the current plan, and its age, to avoid needless replanning. */
+  planFrom: number;
+  planTo: number;
+  planAge: number;
   air: JumpStep | null;
   wasAir: boolean;
   // Boss / pattern state
@@ -79,7 +83,7 @@ export function spawnMob(g: Game, type: MobType, x: number, y: number, elite: bo
     xp: Math.round(def.xp * xpMult(t) * (elite ? ELITE.xpMult : 1)),
     state: 0, t: 0, atkT: 0.6 + g.rng.next() * 1.4, eliteT: 2 + g.rng.next() * 2, aux: 0,
     dir: x < g.player.x ? 1 : -1, flash: 0, anim: g.rng.next() * 3, kx: 0, stun: 0, buff: 0, tele: 0, invuln: 0,
-    plan: [], planT: 0, planReached: true, air: null, wasAir: false,
+    plan: [], planT: 0, planReached: true, planFrom: NaN, planTo: NaN, planAge: 0, air: null, wasAir: false,
     phase: 1, spin: 0, spinT: 0, spinAcc: 0, side: g.rng.next() < 0.5 ? -1 : 1, seed: g.rng.next(),
     recent: new Int32Array(4), recentI: 0,
   };
@@ -162,18 +166,30 @@ function jumper(g: Game, m: Mob, dt: number, sp: number): number {
     m.air = null;
     m.aux = 0;
     m.planT = 0;
+    m.planFrom = NaN; // whatever happened in the air, plan afresh from where we landed
     if (m.elite && inFireRange(g, m)) fireRing(g, m.x, m.y - m.h / 2, 10, 150, m.dmg * 0.6, BULLET.ePurple, m.seed * TAU);
   }
   m.planT -= dt;
   // Route planning is budgeted per frame so a crowd of jumpers never replans all at once.
-  if (m.planT <= 0 && g.planBudget > 0) {
-    g.planBudget--;
-    m.planT = 0.45 + m.seed * 0.25;
-    const lo = Math.min(m.x, p.x) - 420;
-    const hi = Math.max(m.x, p.x) + 420;
-    const plan = planPath(g.world.collect(lo, hi), m.surface ? m.surface.id : GROUND_ID, p.surfaceId, m.x, p.x, m.w / 2, JUMPER_MAX_JUMP);
-    m.plan = plan.steps;
-    m.planReached = plan.reached;
+  if (m.planT <= 0) {
+    const from = m.surface ? m.surface.id : GROUND_ID;
+    const to = p.surfaceId;
+    if (from === m.planFrom && to === m.planTo && m.planAge < 2) {
+      // Same start and goal surfaces as the last plan: it is still valid, keep following it.
+      m.planT = 0.3;
+      m.planAge += 0.3;
+    } else if (g.planBudget > 0) {
+      g.planBudget--;
+      m.planT = 0.45 + m.seed * 0.25;
+      m.planAge = 0;
+      m.planFrom = from;
+      m.planTo = to;
+      const lo = Math.min(m.x, p.x) - 420;
+      const hi = Math.max(m.x, p.x) + 420;
+      const plan = planPath(g.world.collect(lo, hi), from, to, m.x, p.x, m.w / 2, JUMPER_MAX_JUMP);
+      m.plan = plan.steps;
+      m.planReached = plan.reached;
+    }
   }
   const step = m.plan[0];
   if (!step) {

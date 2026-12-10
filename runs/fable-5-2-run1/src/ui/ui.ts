@@ -53,6 +53,8 @@ const KEYS = ['Q', 'E', 'R'];
 export class Ui {
   private r: Renderer;
   private ctx: CanvasRenderingContext2D;
+  private debugLines: string[] = [];
+  private debugFrame = 0;
 
   constructor(r: Renderer) {
     this.r = r;
@@ -453,8 +455,22 @@ export class Ui {
   // ---------------------------------------------------------------- debug
   private debug(g: Game, perf: Perf): void {
     const c = this.ctx;
+    // Rebuilt a few times a second, not every frame (string building is garbage).
+    if (g.frame - this.debugFrame >= 10 || g.frame < this.debugFrame || this.debugLines.length === 0 || g.state !== 'playing') {
+      this.debugFrame = g.frame;
+      this.debugLines = this.buildDebug(g, perf);
+    }
+    const lines = this.debugLines;
+    c.globalAlpha = 0.78;
+    c.fillStyle = '#000';
+    c.fillRect(VIEW_W - 498, 84, 490, lines.length * 15 + 10);
+    c.globalAlpha = 1;
+    lines.forEach((l, i) => this.text(l, VIEW_W - 490, 100 + i * 15, i === 0 ? (perf.low1 >= 50 ? '#7dff9a' : '#ff6a6a') : '#d8ffd8', 11, 'left', false));
+  }
+
+  private buildDebug(g: Game, perf: Perf): string[] {
     const p = g.player;
-    const lines = [
+    return [
       `FPS ${perf.fps.toFixed(0)}   1% low ${perf.low1.toFixed(0)}   frame ${perf.ms.toFixed(1)}ms   work ${perf.work.toFixed(1)}ms (peak ${perf.peak.toFixed(1)})`,
       `mobs ${g.mobs.length}/${MOB_CAP}   bullets ${g.eb.n + g.pb.n}/${BULLET_CAP} (enemy ${g.eb.n}, player ${g.pb.n})`,
       `particles ${g.parts.n}/${PARTICLE_CAP}   pickups ${g.pickups.length}`,
@@ -462,10 +478,5 @@ export class Ui {
       `F3 again: ${g.debug > 1 ? 'hide' : 'hitboxes + jumper routes'}`,
       `seed ${g.seed}   pos ${p.x.toFixed(0)},${p.y.toFixed(0)}   t ${g.time.toFixed(1)}s   spawned L${g.spawnedLeft} R${g.spawnedRight}`,
     ];
-    c.globalAlpha = 0.78;
-    c.fillStyle = '#000';
-    c.fillRect(VIEW_W - 498, 84, 490, lines.length * 15 + 10);
-    c.globalAlpha = 1;
-    lines.forEach((l, i) => this.text(l, VIEW_W - 490, 100 + i * 15, i === 0 ? (perf.low1 >= 50 ? '#7dff9a' : '#ff6a6a') : '#d8ffd8', 11, 'left', false));
   }
 }

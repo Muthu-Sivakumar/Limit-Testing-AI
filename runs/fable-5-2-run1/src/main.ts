@@ -134,6 +134,7 @@ declare global {
     __game: {
       game: Game;
       renderer: Renderer;
+      ui: Ui;
       snapshot: () => ReturnType<Game['snapshot']> & { perf: Perf; frames: number };
       resetPerf: () => void;
       /** Times n simulation steps and n renders separately (ms per call). */
@@ -144,6 +145,7 @@ declare global {
 window.__game = {
   game,
   renderer,
+  ui,
   snapshot: () => {
     updatePerf();
     return { ...game.snapshot(), perf: { ...perf }, frames: filled };

@@ -232,13 +232,13 @@ export class Ui {
       });
     });
     const blink = Math.sin(performance.now() / 200) > -0.3;
-    if (blink) this.text('A / D  choose class      ENTER  start', VIEW_W / 2, 452, '#fff', 15, 'center');
+    if (blink) this.text('LEFT / RIGHT  choose class      ENTER  start', VIEW_W / 2, 452, '#fff', 15, 'center');
     const best = g.best;
     this.text(
       best ? `HIGH SCORE  ${best.kills} kills   (${CLASSES[best.classId].name}, level ${best.level}, ${fmtTime(best.time)})` : 'HIGH SCORE  none yet',
       VIEW_W / 2, 480, GOLD, 14, 'center',
     );
-    this.text('A/D move   SPACE jump + double jump   double-tap A/D dash   S drop   Q/E/R abilities', VIEW_W / 2, 506, DIM, 11, 'center');
+    this.text('LEFT/RIGHT move   SPACE jump + double jump   double-tap LEFT/RIGHT dash   DOWN drop   Q/E/R abilities', VIEW_W / 2, 506, DIM, 11, 'center');
     this.text(`I inventory   K skills   C character   ESC pause   F3 debug   M mute      seed ${g.seed}`, VIEW_W / 2, 522, DIM, 11, 'center');
   }
 
@@ -247,13 +247,13 @@ export class Ui {
     this.box(280, 120, 400, 300, PANEL);
     this.text('PAUSED', VIEW_W / 2, 164, GOLD, 30, 'center');
     const rows: [string, string][] = [
-      ['A / D', 'move (sets facing)'], ['SPACE', 'jump, again in air: double jump'], ['A A / D D', 'dash (shares cooldown)'],
-      ['S', 'drop through platform'], ['Q / E / R', 'abilities (auto-target)'], ['I  K  C', 'inventory, skills, character'],
+      ['LEFT / RIGHT', 'move (sets facing)'], ['SPACE', 'jump, again in air: double jump'], ['DOUBLE-TAP', 'left / right: dash'],
+      ['DOWN', 'drop through platform'], ['Q / E / R', 'abilities (auto-target)'], ['I  K  C', 'inventory, skills, character'],
       ['F3 / M', 'debug overlay / mute'],
     ];
     rows.forEach(([k, d], i) => {
       this.text(k, 304, 200 + i * 22, '#fff', 12);
-      this.text(d, 410, 200 + i * 22, DIM, 12);
+      this.text(d, 420, 200 + i * 22, DIM, 12);
     });
     this.text('ESC resume        BACKSPACE give up run', VIEW_W / 2, 384, TEXT, 12, 'center');
     this.text(`seed ${g.seed}`, VIEW_W / 2, 404, DIM, 11, 'center');
@@ -368,7 +368,7 @@ export class Ui {
       }
     }
     if (ui.msgT > 0) this.text(ui.msg, VIEW_W / 2, 468, BAD, 13, 'center');
-    this.text('WASD move    ENTER equip / unequip    X discard    I or ESC close    K skills    C character', VIEW_W / 2, 486, DIM, 11, 'center');
+    this.text('ARROWS move    ENTER equip / unequip    X discard    I or ESC close    K skills    C character', VIEW_W / 2, 486, DIM, 11, 'center');
     c.textAlign = 'left';
   }
 
@@ -409,7 +409,7 @@ export class Ui {
     const chk = canAllocate(tree, p.allocated, p.prog.skillPoints, sel.id);
     this.text(chk.ok ? 'ENTER to learn (1 point)' : chk.reason ?? '', 872, 418, chk.ok ? GOOD : DIM, 12, 'right');
     if (ui.msgT > 0) this.text(ui.msg, 872, 438, GOLD, 12, 'right');
-    this.text('WASD move    ENTER learn    K or ESC close    I inventory    C character', VIEW_W / 2, 482, DIM, 11, 'center');
+    this.text('ARROWS move    ENTER learn    K or ESC close    I inventory    C character', VIEW_W / 2, 482, DIM, 11, 'center');
   }
 
   // ---------------------------------------------------------------- sheet

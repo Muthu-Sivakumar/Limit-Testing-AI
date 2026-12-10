@@ -20,9 +20,9 @@ async function fastForward(page: Page, until: number): Promise<Snap> {
     let i = 0;
     while (g.time < until && g.state === 'playing') {
       if (i % 120 === 0) {
-        held.delete('KeyA');
-        held.delete('KeyD');
-        held.add(i % 240 === 0 ? 'KeyA' : 'KeyD');
+        held.delete('ArrowLeft');
+        held.delete('ArrowRight');
+        held.add(i % 240 === 0 ? 'ArrowLeft' : 'ArrowRight');
       }
       if (i % 70 === 0) g.handleKey('Space');
       g.player.hp = g.player.stats.hp; // the bot does not dodge; keep it alive
@@ -71,8 +71,8 @@ test('RPG loop: level up, learn a skill, loot and equip gear, boss at 3:00', asy
   expect(t.player.skillPoints).toBe(s.player.skillPoints - 1);
   expect(t.player.stats.attack).toBeGreaterThan(s.player.stats.attack); // +10% Attack
   // A locked node (tier 3 while tier 2 is unlearned) is refused.
-  await tap(page, 'KeyS');
-  await tap(page, 'KeyS');
+  await tap(page, 'ArrowDown');
+  await tap(page, 'ArrowDown');
   await tap(page, 'Enter');
   expect((await snap(page)).player.learned).toBe(1);
   await page.screenshot({ path: 'test-results/shots/10-skills.png' });
@@ -93,7 +93,7 @@ test('RPG loop: level up, learn a skill, loot and equip gear, boss at 3:00', asy
   expect(JSON.stringify(t.player.stats)).not.toBe(JSON.stringify(before.player.stats));
   // Unequip from the equipment column.
   if (t.player.inventory < 20) {
-    await tap(page, 'KeyA');
+    await tap(page, 'ArrowLeft');
     await tap(page, 'Enter');
     const u = await snap(page);
     expect(u.player.equipped).toBe(t.player.equipped - 1);

@@ -204,7 +204,7 @@ export class Game {
       }
       case 'playing':
         if (code === 'Space') p.jumpBuf = 0.13;
-        else if (code === 'KeyS') p.wantDrop = true;
+        else if (code === 'ArrowDown') p.wantDrop = true;
         else if (code === 'Escape') this.state = 'paused';
         else this.openPanel(code);
         break;

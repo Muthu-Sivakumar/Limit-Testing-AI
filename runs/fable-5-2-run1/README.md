@@ -22,12 +22,14 @@ performance measurement, `?class=gunslinger|arcanist|vanguard` preselects a clas
 
 ## Controls (keyboard only)
 
+Movement is on the arrow keys rather than the A / S / D keys listed in `SPEC.md`.
+
 | Key | Action |
 |---|---|
-| A / D | Move (sets facing) |
+| Left / Right arrows | Move (sets facing) |
 | Space | Jump; again in the air to double jump |
-| Double-tap A / D | Dash (shares a cooldown with the double jump; both give i-frames) |
-| S | Drop through the platform you stand on |
+| Double-tap Left / Right | Dash (shares a cooldown with the double jump; both give i-frames) |
+| Down arrow | Drop through the platform you stand on |
 | Q / E / R | Class abilities (auto-targeted; can be held) |
 | I / K / C | Inventory / skill tree / character sheet (each pauses the game) |
 | Esc | Pause |

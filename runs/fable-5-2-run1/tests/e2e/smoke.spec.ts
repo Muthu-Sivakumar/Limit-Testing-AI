@@ -34,7 +34,7 @@ test('smoke: title -> pick a class -> move, jump, dash -> mobs spawn', async ({ 
   await page.screenshot({ path: 'test-results/shots/01-title.png' });
 
   // Choose the second class (Arcanist) with the keyboard and start.
-  await tap(page, 'KeyD');
+  await tap(page, 'ArrowRight');
   s = await snap(page);
   expect(s.titleSel).toBe(1);
   await tap(page, 'Enter');
@@ -44,17 +44,17 @@ test('smoke: title -> pick a class -> move, jump, dash -> mobs spawn', async ({ 
   const x0 = s.player.x;
 
   // Move right.
-  await page.keyboard.down('KeyD');
+  await page.keyboard.down('ArrowRight');
   await page.waitForTimeout(700);
-  await page.keyboard.up('KeyD');
+  await page.keyboard.up('ArrowRight');
   s = await snap(page);
   expect(s.player.x).toBeGreaterThan(x0 + 80);
   expect(s.player.facing).toBe(1);
 
   // Move left: facing flips.
-  await page.keyboard.down('KeyA');
+  await page.keyboard.down('ArrowLeft');
   await page.waitForTimeout(250);
-  await page.keyboard.up('KeyA');
+  await page.keyboard.up('ArrowLeft');
   s = await snap(page);
   expect(s.player.facing).toBe(-1);
 
@@ -75,8 +75,8 @@ test('smoke: title -> pick a class -> move, jump, dash -> mobs spawn', async ({ 
   // Dash: double-tap D.
   await page.waitForTimeout(600);
   const before = await snap(page);
-  await page.keyboard.press('KeyD');
-  await page.keyboard.press('KeyD');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
   await page.waitForTimeout(250);
   s = await snap(page);
   expect(s.player.dashes).toBe(before.player.dashes + 1);

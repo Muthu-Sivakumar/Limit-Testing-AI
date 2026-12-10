@@ -31,12 +31,12 @@ const run = (g: Game, keys: Keys, seconds: number, each?: (i: number) => void): 
 describe('movement', () => {
   it('moves, faces and jumps', () => {
     const { g, keys } = newGame();
-    keys.held.add('KeyD');
+    keys.held.add('ArrowRight');
     run(g, keys, 0.5);
     expect(g.player.x).toBeGreaterThan(80);
     expect(g.player.facing).toBe(1);
     keys.held.clear();
-    keys.held.add('KeyA');
+    keys.held.add('ArrowLeft');
     run(g, keys, 0.2);
     expect(g.player.facing).toBe(-1);
     keys.held.clear();
@@ -111,13 +111,13 @@ describe('movement', () => {
     expect(p.y).toBe(plat.y);
     expect(p.surface).toBe(plat);
     // S drops through to the ground.
-    g.handleKey('KeyS');
+    g.handleKey('ArrowDown');
     run(g, keys, 0.6);
     expect(p.drops).toBe(1);
     expect(p.y).toBe(GROUND_Y);
     // From the side: walk into its edge at platform height.
     p.x = plat.x - 40; p.y = plat.y + plat.h + p.h - 4; p.vy = 0; p.vx = 0;
-    keys.held.add('KeyD');
+    keys.held.add('ArrowRight');
     for (let i = 0; i < 12; i++) { p.vy = -GROUND_Y; p.y = plat.y + plat.h + p.h - 4; g.step(DT, keys, 0); }
     expect(p.x + p.w / 2).toBeLessThanOrEqual(plat.x + 0.01);
   });

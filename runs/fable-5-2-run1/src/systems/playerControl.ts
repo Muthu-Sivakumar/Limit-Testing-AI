@@ -19,11 +19,11 @@ export function updatePlayer(g: Game, dt: number, input: Pick<Input, 'down'>, da
   p.coyote = p.onGround ? 0.09 : p.coyote - dt;
 
   let move = 0;
-  if (input.down('KeyA')) move -= 1;
-  if (input.down('KeyD')) move += 1;
+  if (input.down('ArrowLeft')) move -= 1;
+  if (input.down('ArrowRight')) move += 1;
   if (move !== 0) p.facing = move;
 
-  // Dash: double-tap A/D. Works grounded or (once per airtime) in the air.
+  // Dash: double-tap Left/Right. Works grounded or (once per airtime) in the air.
   if (dashReq !== 0 && p.dashCd <= 0 && p.dashT <= 0 && (p.onGround || p.airDash)) {
     if (!p.onGround) p.airDash = false;
     p.dashT = DASH_TIME;
@@ -74,7 +74,7 @@ export function updatePlayer(g: Game, dt: number, input: Pick<Input, 'down'>, da
   // Releasing Space early shortens the jump.
   if (p.vy < -120 && !input.down('Space') && p.dashT <= 0) p.vy += GRAVITY * dt * 1.4;
 
-  // S: drop through the platform underfoot (the ground is never droppable).
+  // Down arrow: drop through the platform underfoot (the ground is never droppable).
   if (p.wantDrop) {
     p.wantDrop = false;
     if (p.onGround && p.surface) {

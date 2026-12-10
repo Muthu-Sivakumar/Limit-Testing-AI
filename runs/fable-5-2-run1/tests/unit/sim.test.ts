@@ -384,3 +384,21 @@ describe('combat rules in the live game', () => {
     expect(hurt.buff).toBeGreaterThan(0);
   });
 });
+
+describe('up arrow', () => {
+  it('jumps, and a second press in the air double jumps', () => {
+    const { g, keys } = newGame();
+    const p = g.player;
+    g.spawnT = 1e9;
+    keys.held.add('ArrowUp');
+    g.handleKey('ArrowUp');
+    run(g, keys, 0.25);
+    expect(p.jumps).toBe(1);
+    expect(p.onGround).toBe(false);
+    g.handleKey('ArrowUp');
+    g.step(DT, keys, 0);
+    expect(p.doubleJumps).toBe(1);
+    expect(p.iframes).toBeGreaterThan(0.2);
+    expect(p.dashCd).toBeGreaterThan(0.4);
+  });
+});

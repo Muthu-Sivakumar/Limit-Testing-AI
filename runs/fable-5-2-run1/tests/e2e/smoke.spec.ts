@@ -72,6 +72,17 @@ test('smoke: title -> pick a class -> move, jump, dash -> mobs spawn', async ({ 
   expect(s.player.doubleJumps).toBe(1);
   await page.waitForFunction(() => window.__game.snapshot().player.onGround);
 
+  // The Up arrow jumps too: Up, then Up again in the air, is a double jump.
+  await page.waitForTimeout(600);
+  await page.keyboard.press('ArrowUp');
+  await page.waitForTimeout(120);
+  await page.keyboard.press('ArrowUp');
+  await page.waitForTimeout(80);
+  s = await snap(page);
+  expect(s.player.jumps).toBe(jumps0 + 2);
+  expect(s.player.doubleJumps).toBe(2);
+  await page.waitForFunction(() => window.__game.snapshot().player.onGround);
+
   // Dash: double-tap D.
   await page.waitForTimeout(600);
   const before = await snap(page);

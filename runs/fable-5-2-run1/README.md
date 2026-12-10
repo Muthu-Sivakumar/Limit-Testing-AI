@@ -27,7 +27,7 @@ Movement is on the arrow keys rather than the A / S / D keys listed in `SPEC.md`
 | Key | Action |
 |---|---|
 | Left / Right arrows | Move (sets facing) |
-| Space | Jump; again in the air to double jump |
+| Space or Up arrow | Jump; press again in the air to double jump |
 | Double-tap Left / Right | Dash (shares a cooldown with the double jump; both give i-frames) |
 | Down arrow | Drop through the platform you stand on |
 | Q / E / R | Class abilities (auto-targeted; can be held) |

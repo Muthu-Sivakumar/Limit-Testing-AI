@@ -238,7 +238,7 @@ export class Ui {
       best ? `HIGH SCORE  ${best.kills} kills   (${CLASSES[best.classId].name}, level ${best.level}, ${fmtTime(best.time)})` : 'HIGH SCORE  none yet',
       VIEW_W / 2, 480, GOLD, 14, 'center',
     );
-    this.text('LEFT/RIGHT move   SPACE jump + double jump   double-tap LEFT/RIGHT dash   DOWN drop   Q/E/R abilities', VIEW_W / 2, 506, DIM, 11, 'center');
+    this.text('LEFT/RIGHT move   SPACE or UP jump, again to double jump   double-tap LEFT/RIGHT dash   DOWN drop   Q/E/R abilities', VIEW_W / 2, 506, DIM, 11, 'center');
     this.text(`I inventory   K skills   C character   ESC pause   F3 debug   M mute      seed ${g.seed}`, VIEW_W / 2, 522, DIM, 11, 'center');
   }
 
@@ -247,7 +247,7 @@ export class Ui {
     this.box(280, 120, 400, 300, PANEL);
     this.text('PAUSED', VIEW_W / 2, 164, GOLD, 30, 'center');
     const rows: [string, string][] = [
-      ['LEFT / RIGHT', 'move (sets facing)'], ['SPACE', 'jump, again in air: double jump'], ['DOUBLE-TAP', 'left / right: dash'],
+      ['LEFT / RIGHT', 'move (sets facing)'], ['SPACE / UP', 'jump, again in air: double jump'], ['DOUBLE-TAP', 'left / right: dash'],
       ['DOWN', 'drop through platform'], ['Q / E / R', 'abilities (auto-target)'], ['I  K  C', 'inventory, skills, character'],
       ['F3 / M', 'debug overlay / mute'],
     ];

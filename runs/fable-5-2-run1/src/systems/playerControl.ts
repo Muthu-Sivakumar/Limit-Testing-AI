@@ -71,8 +71,8 @@ export function updatePlayer(g: Game, dt: number, input: Pick<Input, 'down'>, da
       dashVolley(g);
     }
   }
-  // Releasing Space early shortens the jump.
-  if (p.vy < -120 && !input.down('Space') && p.dashT <= 0) p.vy += GRAVITY * dt * 1.4;
+  // Releasing the jump key (Space or Up) early shortens the jump.
+  if (p.vy < -120 && !input.down('Space') && !input.down('ArrowUp') && p.dashT <= 0) p.vy += GRAVITY * dt * 1.4;
 
   // Down arrow: drop through the platform underfoot (the ground is never droppable).
   if (p.wantDrop) {

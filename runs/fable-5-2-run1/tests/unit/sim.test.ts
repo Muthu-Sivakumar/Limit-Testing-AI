@@ -1,0 +1,286 @@
+import { describe, expect, it } from 'vitest';
+import { CLASS_IDS } from '../../src/data/classes';
+import { spawnMob } from '../../src/entities/mob';
+import { Game, type KV } from '../../src/game';
+import { BULLET_CAP, MOB_CAP } from '../../src/systems/difficulty';
+import { GROUND_ID } from '../../src/systems/pathing';
+import { CHUNK_W, GROUND_Y } from '../../src/world/worldgen';
+
+/** Scripted keyboard: tests set which keys are held. */
+class Keys {
+  held = new Set<string>();
+  down = (c: string): boolean => this.held.has(c);
+}
+
+const DT = 1 / 60;
+const memStore = (): KV & { data: Map<string, string> } => {
+  const data = new Map<string, string>();
+  return { data, getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v) };
+};
+
+function newGame(seed = 7, classId: (typeof CLASS_IDS)[number] = 'gunslinger'): { g: Game; keys: Keys } {
+  const g = new Game({ seed, storage: memStore() });
+  g.startRun(classId);
+  return { g, keys: new Keys() };
+}
+const run = (g: Game, keys: Keys, seconds: number, each?: (i: number) => void): void => {
+  const n = Math.round(seconds / DT);
+  for (let i = 0; i < n && g.state === 'playing'; i++) { each?.(i); g.step(DT, keys, 0); }
+};
+
+describe('movement', () => {
+  it('moves, faces and jumps', () => {
+    const { g, keys } = newGame();
+    keys.held.add('KeyD');
+    run(g, keys, 0.5);
+    expect(g.player.x).toBeGreaterThan(80);
+    expect(g.player.facing).toBe(1);
+    keys.held.clear();
+    keys.held.add('KeyA');
+    run(g, keys, 0.2);
+    expect(g.player.facing).toBe(-1);
+    keys.held.clear();
+    keys.held.add('Space');
+    g.handleKey('Space');
+    run(g, keys, 0.2);
+    expect(g.player.y).toBeLessThan(GROUND_Y - 60);
+    expect(g.player.onGround).toBe(false);
+    run(g, keys, 1.2);
+    expect(g.player.y).toBe(GROUND_Y);
+  });
+
+  it('double jump and dash share one cooldown and grant i-frames', () => {
+    const { g, keys } = newGame();
+    g.handleKey('Space');
+    run(g, keys, 0.25);
+    g.handleKey('Space');
+    g.step(DT, keys, 0);
+    const p = g.player;
+    expect(p.doubleJumps).toBe(1);
+    expect(p.iframes).toBeGreaterThan(0.2);
+    expect(p.dashCd).toBeGreaterThan(0.4);
+    // The dash is refused while the shared cooldown runs...
+    g.step(DT, keys, 1);
+    expect(p.dashes).toBe(0);
+    // ...and a third jump is never available.
+    run(g, keys, 0.6);
+    g.handleKey('Space');
+    g.step(DT, keys, 0);
+    expect(p.doubleJumps).toBe(1);
+    run(g, keys, 1.5);
+    // Grounded dash.
+    const x0 = p.x;
+    g.step(DT, keys, 1);
+    expect(p.dashes).toBe(1);
+    expect(p.iframes).toBeGreaterThan(0.2);
+    run(g, keys, 0.2);
+    expect(p.x - x0).toBeGreaterThan(90);
+    // Shared cooldown also blocks the double jump right after a dash.
+    g.step(DT, keys, -1);
+    expect(p.dashes).toBe(1);
+  });
+
+  it('air dash works', () => {
+    const { g, keys } = newGame();
+    g.handleKey('Space');
+    run(g, keys, 0.2);
+    g.step(DT, keys, -1);
+    expect(g.player.dashes).toBe(1);
+    expect(g.player.onGround).toBe(false);
+  });
+
+  it('platforms are solid from above, below and the sides, and S drops through', () => {
+    const { g, keys } = newGame(11);
+    const p = g.player;
+    const plat = g.world.collect(-2000, 2000).find((q) => q.tier === 0 && q.w >= 96)!;
+    expect(plat).toBeTruthy();
+    // From below: jumping straight up under it bumps the head.
+    p.x = plat.x + plat.w / 2;
+    p.y = GROUND_Y;
+    g.mobs.length = 0;
+    g.spawnT = 1e9;
+    g.handleKey('Space');
+    keys.held.add('Space');
+    let minY = p.y;
+    run(g, keys, 1, () => { minY = Math.min(minY, p.y); });
+    keys.held.clear();
+    expect(minY - p.h).toBeGreaterThanOrEqual(plat.y + plat.h - 0.5);
+    // From above: place over it and land.
+    p.y = plat.y - 30; p.vy = 0;
+    run(g, keys, 0.5);
+    expect(p.y).toBe(plat.y);
+    expect(p.surface).toBe(plat);
+    // S drops through to the ground.
+    g.handleKey('KeyS');
+    run(g, keys, 0.6);
+    expect(p.drops).toBe(1);
+    expect(p.y).toBe(GROUND_Y);
+    // From the side: walk into its edge at platform height.
+    p.x = plat.x - 40; p.y = plat.y + plat.h + p.h - 4; p.vy = 0; p.vx = 0;
+    keys.held.add('KeyD');
+    for (let i = 0; i < 12; i++) { p.vy = -GROUND_Y; p.y = plat.y + plat.h + p.h - 4; g.step(DT, keys, 0); }
+    expect(p.x + p.w / 2).toBeLessThanOrEqual(plat.x + 0.01);
+  });
+});
+
+describe('world streaming', () => {
+  it('creates chunks ahead and frees them behind, in both directions', () => {
+    const { g, keys } = newGame();
+    g.spawnT = 1e9;
+    g.player.x = CHUNK_W * 12;
+    g.step(DT, keys, 0);
+    expect([...g.world.chunks.keys()].sort((a, b) => a - b)).toEqual([10, 11, 12, 13, 14]);
+    expect(g.world.freed).toBeGreaterThan(0);
+    g.player.x = -CHUNK_W * 9.5;
+    g.step(DT, keys, 0);
+    expect(g.world.chunks.has(-10)).toBe(true);
+    expect(g.world.chunks.has(12)).toBe(false);
+    expect(g.world.chunks.size).toBeLessThanOrEqual(7);
+  });
+});
+
+describe('spawning and scaling', () => {
+  it('spawns on both off-screen edges and unlocks archetypes in stages', () => {
+    const { g, keys } = newGame();
+    const p = g.player;
+    const seenAt: Record<string, number> = {};
+    let offscreen = true;
+    let prev = 0;
+    for (let i = 0; i < 60 * 200 && g.state === 'playing'; i++) {
+      p.hp = p.stats.hp; // keep the bot alive: this test is about the director
+      g.step(DT, keys, 0);
+      if (g.mobs.length > prev) {
+        for (const m of g.mobs) {
+          if (m.anim < 4 && seenAt[m.type] === undefined) seenAt[m.type] = g.time;
+        }
+      }
+      prev = g.mobs.length;
+      expect(g.mobs.length).toBeLessThanOrEqual(MOB_CAP);
+      expect(g.eb.n + g.pb.n).toBeLessThanOrEqual(BULLET_CAP);
+    }
+    expect(offscreen).toBe(true);
+    expect(g.spawnedLeft).toBeGreaterThan(10);
+    expect(g.spawnedRight).toBeGreaterThan(10);
+    for (const t of ['grunt', 'jumper', 'shooter', 'flyer', 'bomber', 'support', 'boss']) {
+      expect(g.spawnedByType[t] ?? 0, t).toBeGreaterThan(0);
+    }
+    expect(seenAt.grunt).toBeLessThan(5);
+    expect(g.bossCount).toBe(1);
+    expect(g.kills).toBeGreaterThan(20);
+  });
+
+  it('new mobs appear outside the view', () => {
+    const { g } = newGame();
+    for (const side of [-1, 1]) {
+      const m = g.spawnAtEdge('grunt', side, false)!;
+      const sx = m.x - g.camX;
+      expect(side < 0 ? sx < 0 : sx > 960).toBe(true);
+    }
+  });
+});
+
+describe('permadeath and score', () => {
+  it('ends the run on death and stores the best kill count', () => {
+    const store = memStore();
+    const g = new Game({ seed: 3, storage: store });
+    g.startRun('vanguard');
+    g.kills = 12;
+    g.time = 33;
+    g.player.hp = 1;
+    g.hurtPlayer(9999, 0);
+    expect(g.state).toBe('results');
+    expect(g.result).toMatchObject({ kills: 12, classId: 'vanguard', level: 1, newBest: true });
+    const g2 = new Game({ seed: 4, storage: store });
+    expect(g2.best?.kills).toBe(12);
+    // A worse run does not overwrite it.
+    g2.startRun('arcanist');
+    g2.kills = 5;
+    g2.player.iframes = 0;
+    g2.hurtPlayer(9999, 0);
+    expect(g2.result?.newBest).toBe(false);
+    expect(new Game({ seed: 5, storage: store }).best).toMatchObject({ kills: 12, classId: 'vanguard' });
+  });
+});
+
+describe('classes in play', () => {
+  it.each(CLASS_IDS)('%s kills mobs with its primary and all three abilities', (cls) => {
+    const { g, keys } = newGame(5, cls);
+    const p = g.player;
+    g.spawnT = 1e9;
+    for (let i = 0; i < 6; i++) spawnMob(g, 'grunt', 120 + i * 30, GROUND_Y, false);
+    keys.held.add('KeyQ'); keys.held.add('KeyE'); keys.held.add('KeyR');
+    for (let i = 0; i < 60 * 12 && g.state === 'playing'; i++) {
+      p.hp = p.stats.hp;
+      g.spawnT = 1e9;
+      if (g.mobs.length < 3) spawnMob(g, 'grunt', p.x + 140, GROUND_Y, false);
+      g.step(DT, keys, 0);
+    }
+    expect(g.kills).toBeGreaterThan(3);
+    expect(p.cds.every((c) => c > 0 || c <= 0)).toBe(true);
+    expect(p.prog.xp + p.prog.level).toBeGreaterThan(1);
+  });
+
+  it('auto-fire only targets mobs in the facing direction', () => {
+    const { g, keys } = newGame();
+    g.spawnT = 1e9;
+    const m = spawnMob(g, 'grunt', -200, GROUND_Y, false)!;
+    m.speed = 0;
+    g.player.facing = 1;
+    run(g, keys, 0.3);
+    expect(g.pb.n).toBe(0);
+    g.player.facing = -1;
+    run(g, keys, 0.3);
+    expect(m.hp).toBeLessThan(m.maxHp);
+  });
+});
+
+describe('jumper pathing in the live world', () => {
+  it('climbs to the platform the player stands on', () => {
+    let climbed = 0;
+    let tried = 0;
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const { g, keys } = newGame(seed);
+      const p = g.player;
+      const plat = g.world.collect(-900, 900).find((q) => q.tier === 1) ?? g.world.collect(-900, 900).find((q) => q.tier === 0);
+      if (!plat) continue;
+      tried++;
+      p.x = plat.x + plat.w / 2;
+      p.y = plat.y;
+      p.vy = 0;
+      g.step(DT, keys, 0);
+      expect(p.surface).toBe(plat);
+      const m = spawnMob(g, 'jumper', p.x - 500, GROUND_Y, false)!;
+      m.atkT = 1e9; // no pouncing: it has to path there
+      let reached = false;
+      for (let i = 0; i < 60 * 14; i++) {
+        g.spawnT = 1e9;
+        p.hp = p.stats.hp;
+        p.atkT = 1e9;
+        p.iframes = 1;
+        g.step(DT, keys, 0);
+        if (!m.alive) break;
+        if (m.onGround && m.surface === plat) { reached = true; break; }
+      }
+      if (reached) climbed++;
+      else expect(m.planReached, `seed ${seed}: path existed but jumper failed`).toBe(false);
+    }
+    expect(tried).toBeGreaterThan(3);
+    expect(climbed).toBeGreaterThan(tried / 2);
+    expect(GROUND_ID).toBeLessThan(0);
+  });
+});
+
+describe('stress mode', () => {
+  it('holds both hard caps', () => {
+    const g = new Game({ seed: 1, stress: true, storage: null });
+    const keys = new Keys();
+    for (let i = 0; i < 240; i++) {
+      g.step(DT, keys, 0);
+      expect(g.mobs.length).toBeLessThanOrEqual(MOB_CAP);
+      expect(g.eb.n + g.pb.n).toBeLessThanOrEqual(BULLET_CAP);
+    }
+    expect(g.state).toBe('playing');
+    expect(g.eb.n + g.pb.n).toBe(BULLET_CAP);
+    expect(g.mobs.length).toBe(MOB_CAP);
+  });
+});

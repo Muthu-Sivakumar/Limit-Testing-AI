@@ -3,14 +3,21 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Bullet-Hell Platformer</title>
+    <title>Wardenfall - Bullet-Hell Platformer</title>
     <style>
       html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
-      canvas { display: block; margin: 0 auto; image-rendering: pixelated; }
+      body { display: flex; align-items: center; justify-content: center; }
+      /* Three stacked layers: world, bullets, then effects + HUD. */
+      #stage { position: relative; width: 960px; height: 540px; }
+      #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; image-rendering: pixelated; }
     </style>
   </head>
   <body>
-    <canvas id="game"></canvas>
+    <div id="stage">
+      <canvas id="game"></canvas>
+      <canvas id="bullets"></canvas>
+      <canvas id="fx"></canvas>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

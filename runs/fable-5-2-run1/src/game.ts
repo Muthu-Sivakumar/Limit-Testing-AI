@@ -7,7 +7,7 @@ import { SPAWNABLE, type MobType } from './data/mobs';
 import { hitColor, spawnMob, updateMob, type Mob } from './entities/mob';
 import { HURT_IFRAMES, Player } from './entities/player';
 import {
-  BulletPool, C_CYAN, C_GREEN, C_ORANGE, C_PURPLE, C_RED, C_WHITE, C_YELLOW, F_BURN, F_CLUSTER, F_CRIT, F_HOMING,
+  BulletPool, C_CYAN, C_GREEN, C_ORANGE, C_PINK, C_PURPLE, C_RED, C_WHITE, C_YELLOW, F_BURN, F_CLUSTER, F_CRIT, F_HOMING,
   F_HUG, F_KNOCK, F_LOB, F_PRIMARY, FloatTexts, Particles,
 } from './entities/pools';
 import { BULLET, BULLET_SPRITE_COUNT, FIRST_ENEMY_BULLET } from './render/bulletIds';
@@ -18,7 +18,7 @@ import {
 import { rollDrops } from './systems/loot';
 import { updatePlayer } from './systems/playerControl';
 import { World } from './world/world';
-import { GROUND_Y, worldSignature } from './world/worldgen';
+import { GROUND_Y, PLAT_H, TIER_Y, worldSignature, type Platform } from './world/worldgen';
 
 export const VIEW_W = 960;
 export const VIEW_H = 540;
@@ -56,6 +56,9 @@ export interface GameOpts {
 }
 
 const XP_ORB_CAP = 260;
+/** Vertical span that contains every platform (plus the largest bullet radius). */
+const PLAT_BAND_TOP = TIER_Y[TIER_Y.length - 1]! - 20;
+const PLAT_BAND_BOTTOM = TIER_Y[0]! + PLAT_H + 20;
 
 export class Game {
   readonly seed: number;
@@ -90,6 +93,8 @@ export class Game {
   /** Jumper path plans still allowed this frame. */
   planBudget = 0;
   private serial = 0;
+  /** Platforms near the camera, bucketed by tier, rebuilt each step for bullet collision. */
+  private tierPlats: Platform[][] = TIER_Y.map(() => []);
   // Director
   spawnT = 1;
   bossCount = 0;
@@ -329,6 +334,7 @@ export class Game {
       }
     }
     this.sortMobs();
+    this.cachePlatforms();
     this.updatePlayerBullets(dt);
     this.updateEnemyBullets(dt);
     this.updateEffects(dt);
@@ -450,6 +456,32 @@ export class Game {
   }
 
   // ------------------------------------------------------------- bullets
+  private cachePlatforms(): void {
+    const cx = this.camX + VIEW_W / 2;
+    for (const list of this.tierPlats) list.length = 0;
+    const near = this.world.near(cx - 1100, cx + 1100);
+    for (let i = 0; i < near.length; i++) this.tierPlats[near[i]!.tier]!.push(near[i]!);
+  }
+
+  /**
+   * True when a projectile of radius r at (x, y) is inside a platform.
+   * Platforms only exist at the fixed tier heights, so the height test rejects
+   * almost every bullet before any platform is looked at.
+   */
+  hitsPlatform(x: number, y: number, r: number): boolean {
+    for (let t = 0; t < TIER_Y.length; t++) {
+      const top = TIER_Y[t]!;
+      if (y + r <= top || y - r >= top + PLAT_H) continue;
+      const ps = this.tierPlats[t]!;
+      for (let i = 0; i < ps.length; i++) {
+        const p = ps[i]!;
+        if (x + r > p.x && x - r < p.x + p.w) return true;
+      }
+      return false;
+    }
+    return false;
+  }
+
   /** Enemy bullet. Refused when the global cap (or, outside stress mode, the enemy share of it) is full. */
   enemyShot(x: number, y: number, vx: number, vy: number, dmg: number, spr: number): boolean {
     const eb = this.eb;
@@ -515,6 +547,15 @@ export class Game {
         continue;
       }
       const r = b.r[i]!;
+      // Platforms stop projectiles (shockwaves and the Nova ring are energy waves and pass through).
+      // The half-step sample keeps fast shots from skipping over a thin platform.
+      if (!(fl & F_HUG) && y < PLAT_BAND_BOTTOM && y > PLAT_BAND_TOP
+        && (this.hitsPlatform(x, y, r - 1) || this.hitsPlatform(x - b.vx[i]! * dt * 0.5, y - b.vy[i]! * dt * 0.5, r - 1))) {
+        if (b.aoe[i]! > 0) this.detonate(i);
+        else this.parts.add(x, y, -b.vx[i]! * 0.1, -b.vy[i]! * 0.1, 0.15, 3, C_YELLOW);
+        b.kill(i);
+        continue;
+      }
       const minX = x - 64 - r;
       let lo = 0;
       let hi = n;
@@ -622,6 +663,11 @@ export class Game {
         }
       }
       const r = br[i]!;
+      if (y < PLAT_BAND_BOTTOM && y > PLAT_BAND_TOP && this.hitsPlatform(x, y, r - 1)) {
+        if (this.parts.n < 500) this.parts.add(x, y, 0, 30, 0.15, 3, C_PINK);
+        b.kill(i);
+        continue;
+      }
       if (x + r > hx0 && x - r < hx1 && y + r > hy0 && y - r < hy1 && canHit && p.iframes <= 0) {
         this.hurtPlayer(b.dmg[i]!, x);
         b.kill(i);

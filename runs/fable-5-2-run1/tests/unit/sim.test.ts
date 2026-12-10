@@ -402,3 +402,54 @@ describe('up arrow', () => {
     expect(p.dashCd).toBeGreaterThan(0.4);
   });
 });
+
+describe('projectiles and platforms', () => {
+  const setup = (): { g: Game; keys: Keys; plat: { x: number; y: number; w: number; h: number } } => {
+    const { g, keys } = newGame(11);
+    g.spawnT = 1e9;
+    g.player.atkT = 1e9;
+    const plat = g.world.collect(-900, 900).find((q) => q.tier === 0 && q.w >= 96)!;
+    g.player.x = plat.x + plat.w / 2;
+    g.step(DT, keys, 0);
+    return { g, keys, plat };
+  };
+
+  it('enemy bullets disappear when they hit a platform, from above, below or the side', () => {
+    const { g, keys, plat } = setup();
+    const cx = plat.x + plat.w / 2;
+    const cy = plat.y + plat.h / 2;
+    g.eb.spawn(cx, plat.y - 30, 0, 200, 5, 7, 4, 5); // falling onto it
+    g.eb.spawn(cx, plat.y + plat.h + 30, 0, -200, 5, 7, 4, 5); // rising into it
+    g.eb.spawn(plat.x - 30, cy, 200, 0, 5, 7, 4, 5); // from the left
+    g.eb.spawn(plat.x - 60, plat.y - 60, 200, 0, 5, 7, 4, 5); // passes over the top: survives
+    run(g, keys, 0.4, () => { g.spawnT = 1e9; g.player.atkT = 1e9; g.player.iframes = 1; });
+    expect(g.eb.n).toBe(1);
+    expect(g.eb.y[0]).toBeCloseTo(plat.y - 60);
+  });
+
+  it('player shots are stopped by a platform, even fast ones', () => {
+    const { g, keys, plat } = setup();
+    const cx = plat.x + plat.w / 2;
+    g.playerShot(cx, plat.y + plat.h + 60, 0, -1100, 5, 0, 4, 2, 0, 0, 0, 0); // fast, straight up
+    g.playerShot(cx, plat.y + plat.h + 60, 600, 0, 5, 0, 4, 0.5, 0, 0, 0, 0); // flies underneath
+    let above = false;
+    run(g, keys, 0.2, () => {
+      g.spawnT = 1e9; g.player.atkT = 1e9;
+      for (let i = 0; i < g.pb.n; i++) if (g.pb.y[i]! < plat.y) above = true;
+    });
+    expect(above).toBe(false);
+    expect(g.pb.n).toBe(1);
+  });
+
+  it('explosive shots detonate on the platform; shockwaves pass through', () => {
+    const { g, keys, plat } = setup();
+    const cx = plat.x + plat.w / 2;
+    const m = spawnMob(g, 'grunt', cx, plat.y, false)!; // standing on top
+    m.speed = 0;
+    g.playerShot(cx, plat.y + plat.h + 40, 0, -400, 50, 1, 7, 2, 0, 0, 54, 0); // orb from below
+    g.playerShot(plat.x - 40, plat.y + 8, 300, 0, 5, 4, 16, 0.3, 64, 999, 0, 0); // F_HUG wave through it
+    run(g, keys, 0.2, () => { g.spawnT = 1e9; g.player.atkT = 1e9; g.player.iframes = 1; });
+    expect(m.hp).toBeLessThan(m.maxHp); // the blast still reached over the platform
+    expect(g.pb.n).toBe(1); // the wave is still travelling
+  });
+});

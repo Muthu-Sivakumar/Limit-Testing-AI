@@ -370,7 +370,12 @@ export class Game {
       const o = a[i + 1]!;
       if (m.type === 'boss' || o.type === 'boss' || m.def.flying !== o.def.flying) continue;
       const d = o.x - m.x;
-      if (d < 16 && Math.abs(o.y - m.y) < 20) { m.kx -= (16 - d) * 3; o.kx += (16 - d) * 3; }
+      const min = (m.w + o.w) * 0.36;
+      if (d < min && Math.abs(o.y - m.y) < 20) {
+        const push = Math.min(14, (min - d) * 1.5);
+        m.kx -= push;
+        o.kx += push;
+      }
     }
   }
 

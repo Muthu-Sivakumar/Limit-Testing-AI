@@ -7,6 +7,7 @@ import { BULLET_CAP, MOB_CAP } from '../systems/difficulty';
 import { xpToNext } from '../systems/leveling';
 import { canAllocate } from '../systems/skilltree';
 import { STAT_KEYS, STAT_LABELS, formatMod, formatStat, statBreakdown, type StatKey } from '../systems/stats';
+import { DASH_CD } from '../entities/player';
 import { PARTICLE_CAP } from '../entities/pools';
 
 export interface Perf {
@@ -175,7 +176,7 @@ export class Ui {
     const active = p.stormT > 0 ? p.stormT : p.bulwarkT > 0 ? p.bulwarkT : 0;
     if (active > 0) this.text(`${p.stormT > 0 ? 'BULLET STORM' : 'BULWARK'} ${active.toFixed(1)}s`, VIEW_W / 2, by - 8, GOLD, 12, 'center');
     this.text('DASH', bx - 58, by + 22, p.dashCd > 0 ? DIM : '#9be8ff', 11);
-    this.bar(bx - 58, by + 28, 44, 6, 1 - Math.max(0, p.dashCd) / 0.55, p.dashCd > 0 ? '#4a6a80' : '#9be8ff');
+    this.bar(bx - 58, by + 28, 44, 6, 1 - Math.max(0, p.dashCd) / DASH_CD, p.dashCd > 0 ? '#4a6a80' : '#9be8ff');
 
     // Toasts
     let ty = VIEW_H - 16;

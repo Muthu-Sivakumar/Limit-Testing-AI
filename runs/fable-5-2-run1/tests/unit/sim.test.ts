@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { CLASS_IDS } from '../../src/data/classes';
+import { MOBS, type MobType } from '../../src/data/mobs';
 import { spawnMob } from '../../src/entities/mob';
 import { Game, type KV } from '../../src/game';
 import { BULLET_CAP, MOB_CAP } from '../../src/systems/difficulty';
-import { GROUND_ID } from '../../src/systems/pathing';
 import { CHUNK_W, GROUND_Y } from '../../src/world/worldgen';
 
 /** Scripted keyboard: tests set which keys are held. */
@@ -143,28 +143,24 @@ describe('spawning and scaling', () => {
   it('spawns on both off-screen edges and unlocks archetypes in stages', () => {
     const { g, keys } = newGame();
     const p = g.player;
-    const seenAt: Record<string, number> = {};
-    let offscreen = true;
-    let prev = 0;
+    const firstSeen: Record<string, number> = {};
     for (let i = 0; i < 60 * 200 && g.state === 'playing'; i++) {
       p.hp = p.stats.hp; // keep the bot alive: this test is about the director
       g.step(DT, keys, 0);
-      if (g.mobs.length > prev) {
-        for (const m of g.mobs) {
-          if (m.anim < 4 && seenAt[m.type] === undefined) seenAt[m.type] = g.time;
-        }
-      }
-      prev = g.mobs.length;
+      for (const t of Object.keys(g.spawnedByType)) firstSeen[t] ??= g.time;
       expect(g.mobs.length).toBeLessThanOrEqual(MOB_CAP);
       expect(g.eb.n + g.pb.n).toBeLessThanOrEqual(BULLET_CAP);
     }
-    expect(offscreen).toBe(true);
+    // Staged unlocks: nothing appears before its unlock time.
+    for (const [t, at] of Object.entries(firstSeen)) expect(at, t).toBeGreaterThanOrEqual(MOBS[t as MobType].unlockAt);
+    expect(firstSeen.boss).toBeGreaterThanOrEqual(180);
+    expect(firstSeen.boss).toBeLessThan(181);
     expect(g.spawnedLeft).toBeGreaterThan(10);
     expect(g.spawnedRight).toBeGreaterThan(10);
     for (const t of ['grunt', 'jumper', 'shooter', 'flyer', 'bomber', 'support', 'boss']) {
       expect(g.spawnedByType[t] ?? 0, t).toBeGreaterThan(0);
     }
-    expect(seenAt.grunt).toBeLessThan(5);
+    expect(firstSeen.grunt).toBeLessThan(5);
     expect(g.bossCount).toBe(1);
     expect(g.kills).toBeGreaterThan(20);
   });
@@ -216,7 +212,7 @@ describe('classes in play', () => {
       g.step(DT, keys, 0);
     }
     expect(g.kills).toBeGreaterThan(3);
-    expect(p.cds.every((c) => c > 0 || c <= 0)).toBe(true);
+    // Kills dropped XP orbs that were collected inside the pickup radius.
     expect(p.prog.xp + p.prog.level).toBeGreaterThan(1);
   });
 
@@ -266,7 +262,6 @@ describe('jumper pathing in the live world', () => {
     }
     expect(tried).toBeGreaterThan(3);
     expect(climbed).toBeGreaterThan(tried / 2);
-    expect(GROUND_ID).toBeLessThan(0);
   });
 });
 
@@ -282,5 +277,110 @@ describe('stress mode', () => {
     expect(g.state).toBe('playing');
     expect(g.eb.n + g.pb.n).toBe(BULLET_CAP);
     expect(g.mobs.length).toBe(MOB_CAP);
+  });
+});
+
+describe('combat rules in the live game', () => {
+  it('i-frames block damage; defense reduces it', () => {
+    const { g } = newGame(2, 'vanguard');
+    const p = g.player;
+    const hp = p.hp;
+    expect(g.hurtPlayer(50, 0)).toBe(true);
+    const taken = hp - p.hp;
+    expect(taken).toBeLessThan(50); // defense applied
+    expect(taken).toBeGreaterThan(0);
+    expect(p.iframes).toBeGreaterThan(0);
+    expect(g.hurtPlayer(50, 0)).toBe(false); // invulnerable right after a hit
+    expect(p.hp).toBe(hp - taken);
+  });
+
+  it('dash i-frames let the player pass through a bullet', () => {
+    const { g, keys } = newGame(2);
+    const p = g.player;
+    g.spawnT = 1e9;
+    g.step(DT, keys, 1); // dash
+    expect(p.iframes).toBeGreaterThan(0);
+    g.eb.spawn(p.x, p.y - 20, 0, 0, 30, 7, 4, 5);
+    const hp = p.hp;
+    g.step(DT, keys, 0);
+    expect(p.hp).toBe(hp);
+    // Once the i-frames run out the same bullet connects.
+    run(g, keys, 0.5, () => { g.eb.x[0] = p.x; g.eb.y[0] = p.y - 20; });
+    expect(p.hp).toBeLessThan(hp);
+  });
+
+  it('kills raise the score and drop XP; gear stays on the ground when the bag is full', () => {
+    const { g, keys } = newGame(4);
+    const p = g.player;
+    g.spawnT = 1e9;
+    const m = spawnMob(g, 'grunt', p.x + 60, GROUND_Y, false)!;
+    g.damageMob(m, 9999, false, 1, 0);
+    expect(m.alive).toBe(false);
+    expect(g.kills).toBe(1);
+    expect(g.pickups.some((k) => k.kind === 0)).toBe(true);
+    // Boss kill: guaranteed gear.
+    g.bossCount = 1;
+    const boss = spawnMob(g, 'boss', p.x, 200, false)!;
+    boss.invuln = 0;
+    g.damageMob(boss, 1e9, false, 1, 0);
+    const gear = g.pickups.filter((k) => k.kind === 1);
+    expect(gear.length).toBe(2);
+    while (!p.invFull) p.pickup({ ...gear[0]!.item!, id: 5000 + p.inv.length });
+    for (const k of gear) { k.x = p.x; k.vx = 0; }
+    run(g, keys, 1.5, () => { g.spawnT = 1e9; });
+    expect(g.pickups.filter((k) => k.kind === 1).length).toBe(2); // bag full: still lying there
+    p.discard(0);
+    p.discard(0);
+    run(g, keys, 0.5, () => { g.spawnT = 1e9; });
+    expect(g.pickups.filter((k) => k.kind === 1).length).toBe(0);
+    expect(p.inv.length).toBe(20);
+  });
+
+  it('the boss moves through three phases as its health drops', () => {
+    const { g, keys } = newGame(6);
+    g.spawnT = 1e9;
+    g.time = 180;
+    g.bossCount = 1;
+    const boss = spawnMob(g, 'boss', g.player.x + 200, 200, false)!;
+    const phases = new Set<number>();
+    for (let i = 0; i < 60 * 8; i++) {
+      g.spawnT = 1e9;
+      g.player.hp = g.player.stats.hp;
+      g.player.atkT = 1e9;
+      if (i === 60) boss.hp = boss.maxHp * 0.6;
+      if (i === 240) boss.hp = boss.maxHp * 0.3;
+      g.step(DT, keys, 0);
+      phases.add(boss.phase);
+    }
+    expect([...phases]).toEqual([1, 2, 3]);
+    expect(g.eb.n).toBeGreaterThan(40); // it is a bullet-hell fight
+    expect(g.mobs.length).toBeGreaterThan(1); // phase changes summon adds
+  });
+
+  it('every archetype acts: shooters and flyers fire, bombers explode, supports heal', () => {
+    const { g, keys } = newGame(8);
+    const p = g.player;
+    g.time = 200;
+    const hold = (): void => { g.spawnT = 1e9; p.hp = p.stats.hp; p.atkT = 1e9; p.iframes = 1; };
+    spawnMob(g, 'shooter', p.x + 300, GROUND_Y, false);
+    spawnMob(g, 'flyer', p.x - 200, 150, false);
+    for (let i = 0; i < 60 * 5; i++) { hold(); g.step(DT, keys, 0); }
+    expect(g.eb.n).toBeGreaterThan(5);
+    g.mobs.length = 0;
+    g.eb.clear();
+    const b = spawnMob(g, 'bomber', p.x + 250, GROUND_Y, false)!;
+    for (let i = 0; i < 60 * 4 && b.alive; i++) { hold(); g.step(DT, keys, 0); }
+    expect(b.alive).toBe(false);
+    expect(g.kills).toBe(0); // a bomber blowing itself up is not a kill
+    expect(g.eb.n).toBeGreaterThan(6);
+    g.mobs.length = 0;
+    const s = spawnMob(g, 'support', p.x + 420, GROUND_Y, false)!;
+    const hurt = spawnMob(g, 'grunt', p.x + 400, GROUND_Y, false)!;
+    hurt.hp = hurt.maxHp * 0.3;
+    hurt.speed = 0;
+    s.atkT = 0;
+    for (let i = 0; i < 60 * 2; i++) { hold(); g.step(DT, keys, 0); }
+    expect(hurt.hp).toBeGreaterThan(hurt.maxHp * 0.3);
+    expect(hurt.buff).toBeGreaterThan(0);
   });
 });
